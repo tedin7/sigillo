@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 tedin7
+
+namespace sigillo
+
+// Test-only C helper backed by c/sigillo_test_probe.c.
+priv extern service TestProbe {
+    fn fork_probe(
+        handled_fs: u64,
+        handled_net: u64,
+        ro_path: std.ffi.CStr,
+        ro_access: u64,
+        rw_path: std.ffi.CStr,
+        rw_access: u64,
+        allowed_bind_port: u64,
+        check_ro_file: std.ffi.CStr,
+        check_rw_file: std.ffi.CStr,
+        check_denied_read_file: std.ffi.CStr,
+        check_denied_write_file: std.ffi.CStr,
+        check_allowed_bind_port: u64,
+        check_denied_bind_port: u64,
+        @ptr mut out_results: [i32]
+    ) -> i32 = "sigillo_test_fork_probe"
+}
+
+test "flag masks per ABI" {
+    assert FsAccess.all_for_abi(0).bits == 0
+    assert FsAccess.all_for_abi(1).bits == 0x1FFF
+    assert FsAccess.all_for_abi(2).bits == 0x3FFF
+    assert FsAccess.all_for_abi(3).bits == 0x7FFF
+    assert FsAccess.all_for_abi(4).bits == 0x7FFF
+    assert FsAccess.all_for_abi(5).bits == 0xFFFF
+    assert FsAccess.all_for_abi(6).bits == 0xFFFF
+
+    assert !FsAccess.all_for_abi(1).contains(FsAccess.refer())
+    assert FsAccess.all_for_abi(2).contains(FsAccess.refer())
+    assert !FsAccess.all_for_abi(2).contains(FsAccess.truncate())
+    assert FsAccess.all_for_abi(3).contains(FsAccess.truncate())
+    assert !FsAccess.all_for_abi(4).contains(FsAccess.ioctl_dev())
+    assert FsAccess.all_for_abi(5).contains(FsAccess.ioctl_dev())
+
+    assert NetAccess.all_for_abi(3).is_empty()
+    assert NetAccess.all_for_abi(4) == NetAccess.all()
+    assert NetAccess.all().contains(NetAccess.bind_tcp())
+    assert NetAccess.all().contains(NetAccess.connect_tcp())
+}
+
+test "fake full seal records order, rules, and closes fd" {
+    provide { Fake } {
+        let report = Ruleset.strict()
+            .allow_read("/etc")
+            .allow_rw("/tmp/work")
+            .allow_tcp_connect(443)
+            .allow_tcp_bind(8080)
+            .seal()?
+
+        assert report.applied
+        assert report.abi == 6
+        assert report.fs_rules == 2
+        assert report.net_rules == 2
+        assert report.handled_fs == 0xFFFF
+        assert report.handled_net == NetAccess.all().bits
+        assert report.no_new_privs
+
+        let snap = FakeControl.snapshot()
+        assert snap.sealed
+        assert snap.no_new_privs_set
+        assert snap.open_fds.is_empty()
+        assert snap.closed_fds.len() == 1
+        assert snap.closed_fds[0] == 100
+        assert snap.path_rules.len() == 2
+        assert snap.path_rules[0].path == "/etc"
+        assert snap.path_rules[0].access == FsAccess.read_only()
+        assert snap.path_rules[1].path == "/tmp/work"
+        assert snap.path_rules[1].access == FsAccess.read_write()
+        assert snap.net_rules.len() == 2
+        assert snap.net_rules[0].port == 443
+        assert snap.net_rules[0].access == NetAccess.connect_tcp()
+        assert snap.net_rules[1].port == 8080
+        assert snap.net_rules[1].access == NetAccess.bind_tcp()
+
+        assert snap.ops.len() == 8
+        assert snap.ops[0] == .AbiVersion
+        assert snap.ops[1] == .CreateRuleset
+        assert snap.ops[2] == .AddPathRule
+        assert snap.ops[3] == .AddPathRule
+        assert snap.ops[4] == .AddNetPortRule
+        assert snap.ops[5] == .AddNetPortRule
+        assert snap.ops[6] == .RestrictSelf
+        assert snap.ops[7] == .CloseFd
+    }
+}
+
+test "fake best-effort clamps ABI v1 and v3" {
+    provide { Fake } {
+        FakeControl.set_abi(1)
+        let r1 = Ruleset.best_effort()
+            .allow_rw("/tmp/work")
+            .allow_tcp_connect(443)
+            .seal()?
+
+        assert r1.applied
+        assert r1.abi == 1
+        assert r1.handled_fs == 0x1FFF
+        assert r1.handled_net == 0
+        assert r1.fs_rules == 1
+        assert r1.net_rules == 0
+        let s1 = FakeControl.snapshot()
+        assert s1.path_rules[0].access.bits == (FsAccess.read_write().bits & 0x1FFF)
+        assert s1.net_rules.is_empty()
+        assert s1.open_fds.is_empty()
+
+        FakeControl.reset(3)
+        let r3 = Ruleset.best_effort()
+            .allow_path("/dev/null", FsAccess.read_file().with(FsAccess.ioctl_dev()))
+            .allow_tcp_bind(9000)
+            .seal()?
+
+        assert r3.applied
+        assert r3.abi == 3
+        assert r3.handled_fs == 0x7FFF
+        assert r3.handled_net == 0
+        assert r3.fs_rules == 1
+        assert r3.net_rules == 0
+        let s3 = FakeControl.snapshot()
+        assert s3.path_rules[0].access == FsAccess.read_file()
+    }
+}
+
+test "fake best-effort no-op on abi 0 and ENOSYS" {
+    provide { Fake } {
+        FakeControl.set_abi(0)
+        let r0 = Ruleset.best_effort().allow_read("/etc").seal()?
+        assert !r0.applied
+        assert r0.abi == 0
+        assert FakeControl.snapshot().ops.len() == 1
+
+        FakeControl.reset(6)
+        FakeControl.set_fail_abi(38) // ENOSYS
+        let r_enosys = Ruleset.best_effort().allow_read("/etc").seal()?
+        assert !r_enosys.applied
+        assert r_enosys.abi == 0
+
+        FakeControl.reset(6)
+        FakeControl.set_fail_abi(95) // EOPNOTSUPP
+        let r_eop = Ruleset.best_effort().allow_read("/etc").seal()?
+        assert !r_eop.applied
+        assert r_eop.abi == 0
+    }
+}
+
+test "fake strict rejects missing ABI and unsupported flags" {
+    provide { Fake } {
+        FakeControl.set_abi(0)
+        let e0 = try Ruleset.strict().allow_read("/etc").seal()
+        assert e0.is_err()
+        assert e0.err() == .Some(.Unsupported)
+
+        FakeControl.reset(6)
+        FakeControl.set_fail_abi(38)
+        let e_enosys = try Ruleset.strict().allow_read("/etc").seal()
+        assert e_enosys.err() == .Some(.Unsupported)
+
+        FakeControl.reset(3)
+        let e_net = try Ruleset.strict().allow_tcp_connect(443).seal()
+        assert e_net.err() == .Some(.Unsupported)
+
+        FakeControl.reset(4)
+        let e_ioctl = try Ruleset.strict()
+            .handle_fs(FsAccess.all_for_abi(5))
+            .allow_path("/dev/null", FsAccess.ioctl_dev())
+            .seal()
+        assert e_ioctl.err() == .Some(.Unsupported)
+
+        FakeControl.reset(2)
+        let e_trunc = try Ruleset.strict()
+            .allow_path("/tmp", FsAccess.truncate())
+            .seal()
+        assert e_trunc.err() == .Some(.Unsupported)
+
+        FakeControl.reset(1)
+        let e_refer = try Ruleset.strict()
+            .allow_path("/tmp", FsAccess.refer())
+            .seal()
+        assert e_refer.err() == .Some(.Unsupported)
+    }
+}
+
+test "validation errors: empty ruleset, invalid path, invalid port" {
+    provide { Fake } {
+        let e_empty_strict = try Ruleset.strict().seal()
+        assert e_empty_strict.err() == .Some(.EmptyRuleset)
+
+        let e_empty_best = try Ruleset.best_effort().seal()
+        assert e_empty_best.err() == .Some(.EmptyRuleset)
+
+        let e_empty_path = try Ruleset.strict().allow_read("").seal()
+        assert e_empty_path.err() == .Some(.InvalidPath)
+
+        let e_nul_path = try Ruleset.strict().allow_read("/tmp/a\0b").seal()
+        assert e_nul_path.err() == .Some(.InvalidPath)
+
+        let e_port_hi = try Ruleset.strict().allow_tcp_bind(65536).seal()
+        assert e_port_hi.err() == .Some(.InvalidPort)
+
+        let e_connect_zero = try Ruleset.strict().allow_tcp_connect(0).seal()
+        assert e_connect_zero.err() == .Some(.InvalidPort)
+
+        // Ephemeral bind on port 0 is valid in Linux Landlock.
+        let ok_bind_zero = Ruleset.strict().allow_tcp_bind(0).seal()?
+        assert ok_bind_zero.applied
+        assert ok_bind_zero.net_rules == 1
+    }
+}
+
+test "fake closes fd even when add_rule or restrict_self fails" {
+    provide { Fake } {
+        FakeControl.set_failures(12, 0, 0, 0) // create_ruleset ENOMEM
+        let e_create = try Ruleset.strict().allow_read("/etc").seal()
+        assert e_create.err() == .Some(.OsError { code: 12, op: "create_ruleset" })
+        let s_create = FakeControl.snapshot()
+        assert s_create.open_fds.is_empty()
+        assert s_create.closed_fds.is_empty()
+
+        FakeControl.reset(6)
+        FakeControl.set_failures(0, 2, 0, 0) // add_path_rule ENOENT
+        let e_path = try Ruleset.strict().allow_read("/missing").seal()
+        assert e_path.err() == .Some(.OsError { code: 2, op: "add_path_rule" })
+        let s_path = FakeControl.snapshot()
+        assert s_path.open_fds.is_empty()
+        assert s_path.closed_fds.len() == 1
+
+        FakeControl.reset(6)
+        FakeControl.set_failures(0, 0, 22, 0) // add_net_port_rule EINVAL
+        let e_net = try Ruleset.strict().allow_tcp_connect(443).seal()
+        assert e_net.err() == .Some(.OsError { code: 22, op: "add_net_port_rule" })
+        let s_net = FakeControl.snapshot()
+        assert s_net.open_fds.is_empty()
+        assert s_net.closed_fds.len() == 1
+
+        FakeControl.reset(6)
+        FakeControl.set_failures(0, 0, 0, 1) // restrict_self EPERM
+        let e_res = try Ruleset.strict().allow_read("/etc").seal()
+        assert e_res.err() == .Some(.OsError { code: 1, op: "restrict_self" })
+        let s_res = FakeControl.snapshot()
+        assert !s_res.sealed
+        assert s_res.open_fds.is_empty()
+        assert s_res.closed_fds.len() == 1
+    }
+}
+
+test "fake respects no_new_privs(false)" {
+    provide { Fake } {
+        let r = Ruleset.strict()
+            .no_new_privs(false)
+            .allow_read("/etc")
+            .seal()?
+        assert r.applied
+        assert !r.no_new_privs
+        assert !FakeControl.snapshot().no_new_privs_set
+    }
+}
+
+@target(os: "linux")
+test "linux live kernel reports Landlock ABI" {
+    provide { Shim, Linux } {
+        let abi = abi_version()?
+        assert abi >= 1
+    }
+}
+
+@target(os: "linux")
+test "linux live kernel enforces Landlock in forked child" {
+    provide { std.sys.Host } {
+        provide { std.mem.Arena, Shim, Linux, TestProbe } {
+            let abi = abi_version()?
+            assert abi >= 1
+
+            let tmp = std.r#test.TempDir.with_prefix("sigillo-test-")?
+            defer std.r#test.TempDir.close_quiet(move tmp)
+
+            let ro_dir = tmp.join("ro")?
+            let rw_dir = tmp.join("rw")?
+            let denied_dir = tmp.join("denied")?
+            std.sys.Fs.create_dir(ro_dir)?
+            std.sys.Fs.create_dir(rw_dir)?
+            std.sys.Fs.create_dir(denied_dir)?
+
+            let ro_file = tmp.join("ro/allowed.txt")?
+            let rw_file = tmp.join("rw/created.txt")?
+            let denied_read_file = tmp.join("denied/secret.txt")?
+            let denied_write_file = tmp.join("denied/blocked.txt")?
+
+            std.sys.write_text(ro_file, "ok")?
+            std.sys.write_text(denied_read_file, "secret")?
+
+            let handled_fs = FsAccess.all_for_abi(abi).bits
+            let handled_net: u64 = if abi >= 4 { NetAccess.all().bits } else { 0 }
+            let ro_access = FsAccess.read_only().intersect(FsAccess.all_for_abi(abi)).bits
+            let rw_access = FsAccess.read_write().intersect(FsAccess.all_for_abi(abi)).bits
+            let allowed_port: u64 = if abi >= 4 { 48123 } else { 0 }
+            let denied_port: u64 = if abi >= 4 { 48124 } else { 0 }
+
+            let c_ro_dir = std.ffi.CStr.from_str(ro_dir)?
+            let c_rw_dir = std.ffi.CStr.from_str(rw_dir)?
+            let c_ro_file = std.ffi.CStr.from_str(ro_file)?
+            let c_rw_file = std.ffi.CStr.from_str(rw_file)?
+            let c_denied_read = std.ffi.CStr.from_str(denied_read_file)?
+            let c_denied_write = std.ffi.CStr.from_str(denied_write_file)?
+
+            let results: Vec<i32> = [0, 0, 0, 0, 0, 0]
+            let rc = TestProbe.fork_probe(
+                handled_fs,
+                handled_net,
+                c_ro_dir,
+                ro_access,
+                c_rw_dir,
+                rw_access,
+                allowed_port,
+                c_ro_file,
+                c_rw_file,
+                c_denied_read,
+                c_denied_write,
+                allowed_port,
+                denied_port,
+                mut results.items.slice_mut(0, 6)
+            )
+            assert rc == 0
+            assert results[0] == 0    // allowed read succeeds
+            assert results[1] == 0    // allowed write succeeds
+            assert results[2] == -13  // disallowed read fails with -EACCES
+            assert results[3] == -13  // disallowed write fails with -EACCES
+            if abi >= 4 {
+                assert results[4] == 0    // allowed TCP bind succeeds
+                assert results[5] == -13  // disallowed TCP bind fails with -EACCES
+            }
+
+            // Verify single regular file rule with read_only() (which includes READ_DIR)
+            // succeeds via fstat-based masking in sigillo_shim.c instead of failing EINVAL.
+            let single_results: Vec<i32> = [0, 0, 0, 0, 0, 0]
+            let empty_c = std.ffi.CStr.from_str("")?
+            let rc_single = TestProbe.fork_probe(
+                handled_fs,
+                0,
+                c_ro_file,
+                ro_access,
+                empty_c,
+                0,
+                0,
+                c_ro_file,
+                empty_c,
+                c_denied_read,
+                c_denied_write,
+                0,
+                0,
+                mut single_results.items.slice_mut(0, 6)
+            )
+            assert rc_single == 0
+            assert single_results[0] == 0    // single-file allowed read succeeds
+            assert single_results[2] == -13  // other file read fails with -EACCES
+            assert single_results[3] == -13  // other file write fails with -EACCES
+        }
+    }
+}

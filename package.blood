@@ -1,0 +1,14 @@
+Package {
+    name: "sigillo"
+    version: "0.1.0"
+    toolchain: "0.0.24"
+    caps: []
+    test_caps: [.Fs, .Env]
+    ffi: Ffi {
+        symbols: ["sigillo_*"]
+        linux: Link {
+            c_sources: ["c/sigillo_shim.c", "c/sigillo_test_probe.c"]
+            c_flags: ["-std=c11", "-Wall", "-Wextra", "-O2"]
+        }
+    }
+}

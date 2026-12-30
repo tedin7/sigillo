@@ -1,0 +1,788 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 tedin7
+//
+// Safe, idiomatic Blood bindings for Linux Landlock LSM (ABI v1..v6).
+
+namespace sigillo
+
+// Public C ABI seam backed by c/sigillo_shim.c.
+// Consumers pass `sigillo.Shim` alongside `sigillo.Linux` in `provide { ... }`.
+pub extern service Shim {
+    fn abi_version() -> i32 = "sigillo_abi_version"
+    fn create_ruleset(handled_fs: u64, handled_net: u64) -> i32 = "sigillo_create_ruleset"
+    fn add_path_rule(ruleset_fd: i32, path: std.ffi.CStr, allowed_access: u64) -> i32 = "sigillo_add_path_rule"
+    fn add_net_port_rule(ruleset_fd: i32, port: u64, allowed_access: u64) -> i32 = "sigillo_add_net_port_rule"
+    fn restrict_self(ruleset_fd: i32, set_no_new_privs: i32) -> i32 = "sigillo_restrict_self"
+    fn close_fd(fd: i32) -> i32 = "sigillo_close_fd"
+}
+
+// Filesystem access rights bitmask (Linux Landlock ABI v1..v6).
+@derive(Copy, Eq, Show)
+pub struct FsAccess {
+    pub bits: u64
+}
+
+pub fn FsAccess.none() -> FsAccess {
+    FsAccess { bits: 0 }
+}
+
+pub fn FsAccess.from_bits(bits: u64) -> FsAccess {
+    FsAccess { bits }
+}
+
+pub fn FsAccess.execute() -> FsAccess {
+    FsAccess { bits: 1 << 0 }
+}
+
+pub fn FsAccess.write_file() -> FsAccess {
+    FsAccess { bits: 1 << 1 }
+}
+
+pub fn FsAccess.read_file() -> FsAccess {
+    FsAccess { bits: 1 << 2 }
+}
+
+pub fn FsAccess.read_dir() -> FsAccess {
+    FsAccess { bits: 1 << 3 }
+}
+
+pub fn FsAccess.remove_dir() -> FsAccess {
+    FsAccess { bits: 1 << 4 }
+}
+
+pub fn FsAccess.remove_file() -> FsAccess {
+    FsAccess { bits: 1 << 5 }
+}
+
+pub fn FsAccess.make_char() -> FsAccess {
+    FsAccess { bits: 1 << 6 }
+}
+
+pub fn FsAccess.make_dir() -> FsAccess {
+    FsAccess { bits: 1 << 7 }
+}
+
+pub fn FsAccess.make_reg() -> FsAccess {
+    FsAccess { bits: 1 << 8 }
+}
+
+pub fn FsAccess.make_sock() -> FsAccess {
+    FsAccess { bits: 1 << 9 }
+}
+
+pub fn FsAccess.make_fifo() -> FsAccess {
+    FsAccess { bits: 1 << 10 }
+}
+
+pub fn FsAccess.make_block() -> FsAccess {
+    FsAccess { bits: 1 << 11 }
+}
+
+pub fn FsAccess.make_sym() -> FsAccess {
+    FsAccess { bits: 1 << 12 }
+}
+
+// Requires Landlock ABI v2+.
+pub fn FsAccess.refer() -> FsAccess {
+    FsAccess { bits: 1 << 13 }
+}
+
+// Requires Landlock ABI v3+.
+pub fn FsAccess.truncate() -> FsAccess {
+    FsAccess { bits: 1 << 14 }
+}
+
+// Requires Landlock ABI v5+.
+pub fn FsAccess.ioctl_dev() -> FsAccess {
+    FsAccess { bits: 1 << 15 }
+}
+
+// Read files and list directories.
+pub fn FsAccess.read_only() -> FsAccess {
+    FsAccess { bits: (1 << 2) | (1 << 3) }
+}
+
+// Read, write, create, remove, list, and truncate (clamped by ABI on BestEffort).
+pub fn FsAccess.read_write() -> FsAccess {
+    FsAccess {
+        bits: (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5)
+            | (1 << 7) | (1 << 8) | (1 << 12) | (1 << 13) | (1 << 14)
+    }
+}
+
+// All filesystem rights supported by the given Landlock ABI version.
+pub fn FsAccess.all_for_abi(abi: u32) -> FsAccess {
+    if abi == 0 {
+        FsAccess { bits: 0 }
+    } else if abi == 1 {
+        FsAccess { bits: 0x1FFF }
+    } else if abi == 2 {
+        FsAccess { bits: 0x3FFF }
+    } else if abi == 3 || abi == 4 {
+        FsAccess { bits: 0x7FFF }
+    } else {
+        FsAccess { bits: 0xFFFF }
+    }
+}
+
+pub fn FsAccess.with(a: FsAccess, other: FsAccess) -> FsAccess {
+    FsAccess { bits: a.bits | other.bits }
+}
+
+pub fn FsAccess.intersect(a: FsAccess, other: FsAccess) -> FsAccess {
+    FsAccess { bits: a.bits & other.bits }
+}
+
+pub fn FsAccess.is_empty(a: FsAccess) -> bool {
+    a.bits == 0
+}
+
+pub fn FsAccess.contains(a: FsAccess, other: FsAccess) -> bool {
+    (a.bits & other.bits) == other.bits
+}
+
+// Network access rights bitmask (Linux Landlock ABI v4+).
+@derive(Copy, Eq, Show)
+pub struct NetAccess {
+    pub bits: u64
+}
+
+pub fn NetAccess.none() -> NetAccess {
+    NetAccess { bits: 0 }
+}
+
+pub fn NetAccess.from_bits(bits: u64) -> NetAccess {
+    NetAccess { bits }
+}
+
+pub fn NetAccess.bind_tcp() -> NetAccess {
+    NetAccess { bits: 1 << 0 }
+}
+
+pub fn NetAccess.connect_tcp() -> NetAccess {
+    NetAccess { bits: 1 << 1 }
+}
+
+pub fn NetAccess.all() -> NetAccess {
+    NetAccess { bits: (1 << 0) | (1 << 1) }
+}
+
+pub fn NetAccess.all_for_abi(abi: u32) -> NetAccess {
+    if abi >= 4 {
+        NetAccess.all()
+    } else {
+        NetAccess.none()
+    }
+}
+
+pub fn NetAccess.with(a: NetAccess, other: NetAccess) -> NetAccess {
+    NetAccess { bits: a.bits | other.bits }
+}
+
+pub fn NetAccess.intersect(a: NetAccess, other: NetAccess) -> NetAccess {
+    NetAccess { bits: a.bits & other.bits }
+}
+
+pub fn NetAccess.is_empty(a: NetAccess) -> bool {
+    a.bits == 0
+}
+
+pub fn NetAccess.contains(a: NetAccess, other: NetAccess) -> bool {
+    (a.bits & other.bits) == other.bits
+}
+
+// Enforcement mode when kernel ABI is missing or older than requested flags.
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Strict
+    BestEffort
+}
+
+// Errors returned by sigillo operations.
+@derive(Eq, Show)
+pub enum Error {
+    Unsupported
+    InvalidPath
+    InvalidPort
+    EmptyRuleset
+    OsError { code: i32, op: str }
+}
+
+// Summary returned after a successful seal() call.
+@derive(Copy, Eq, Show)
+pub struct SealReport {
+    pub applied: bool
+    pub abi: u32
+    pub fs_rules: u64
+    pub net_rules: u64
+    pub handled_fs: u64
+    pub handled_net: u64
+    pub no_new_privs: bool
+}
+
+// A single path rule recorded inside a Ruleset.
+@derive(Eq, Show)
+pub struct PathRule {
+    pub path: str
+    pub access: FsAccess
+}
+
+// A single TCP port rule recorded inside a Ruleset.
+@derive(Copy, Eq, Show)
+pub struct NetRule {
+    pub port: u64
+    pub access: NetAccess
+}
+
+// Injectable syscall backend seam.
+pub service Backend {
+    fn abi_version() -> i32
+    fn create_ruleset(handled_fs: u64, handled_net: u64) -> i32
+    fn add_path_rule(ruleset_fd: i32, path: str, allowed_access: u64) -> i32
+    fn add_net_port_rule(ruleset_fd: i32, port: u64, allowed_access: u64) -> i32
+    fn restrict_self(ruleset_fd: i32, set_no_new_privs: bool) -> i32
+    fn close_fd(ruleset_fd: i32) -> i32
+}
+
+// Production Linux Landlock backend using the C syscall shim.
+pub layer Linux: Backend needs { Shim } {
+    fn abi_version() -> i32 {
+        Shim.abi_version()
+    }
+
+    fn create_ruleset(handled_fs: u64, handled_net: u64) -> i32 {
+        Shim.create_ruleset(handled_fs, handled_net)
+    }
+
+    fn add_path_rule(ruleset_fd: i32, path: str, allowed_access: u64) -> i32 {
+        provide { std.mem.Arena } {
+            let cpath = try { std.ffi.CStr.from_str(path)? } catch {
+                std.Malformed { .. } => return -22
+            }
+            Shim.add_path_rule(ruleset_fd, cpath, allowed_access)
+        }
+    }
+
+    fn add_net_port_rule(ruleset_fd: i32, port: u64, allowed_access: u64) -> i32 {
+        Shim.add_net_port_rule(ruleset_fd, port, allowed_access)
+    }
+
+    fn restrict_self(ruleset_fd: i32, set_no_new_privs: bool) -> i32 {
+        let flag: i32 = if set_no_new_privs { 1 } else { 0 }
+        Shim.restrict_self(ruleset_fd, flag)
+    }
+
+    fn close_fd(ruleset_fd: i32) -> i32 {
+        Shim.close_fd(ruleset_fd)
+    }
+}
+
+// Recorded call kinds for Fake backend assertions.
+@derive(Copy, Eq, Show)
+pub enum FakeOpKind {
+    AbiVersion
+    CreateRuleset
+    AddPathRule
+    AddNetPortRule
+    RestrictSelf
+    CloseFd
+}
+
+// Recorded state inside Fake backend.
+@derive(Eq, Show)
+pub struct FakeState {
+    pub abi: i32
+    pub next_fd: i32
+    pub fail_abi_code: i32
+    pub fail_create_code: i32
+    pub fail_add_path_code: i32
+    pub fail_add_net_code: i32
+    pub fail_restrict_code: i32
+    pub sealed: bool
+    pub no_new_privs_set: bool
+    pub handled_fs: u64
+    pub handled_net: u64
+    pub open_fds: Vec<i32>
+    pub closed_fds: Vec<i32>
+    pub path_rules: Vec<PathRule>
+    pub net_rules: Vec<NetRule>
+    pub ops: Vec<FakeOpKind>
+}
+
+pub fn FakeState.new(abi: i32) -> FakeState {
+    FakeState {
+        abi,
+        next_fd: 100,
+        fail_abi_code: 0,
+        fail_create_code: 0,
+        fail_add_path_code: 0,
+        fail_add_net_code: 0,
+        fail_restrict_code: 0,
+        sealed: false,
+        no_new_privs_set: false,
+        handled_fs: 0,
+        handled_net: 0,
+        open_fds: [],
+        closed_fds: [],
+        path_rules: [],
+        net_rules: [],
+        ops: [],
+    }
+}
+
+priv fn clone_fake_state(s: FakeState) -> FakeState {
+    let open_fds: Vec<i32> = []
+    for i in 0..s.open_fds.len() {
+        open_fds.push(s.open_fds[i])
+    }
+    let closed_fds: Vec<i32> = []
+    for i in 0..s.closed_fds.len() {
+        closed_fds.push(s.closed_fds[i])
+    }
+    let path_rules: Vec<PathRule> = []
+    for i in 0..s.path_rules.len() {
+        path_rules.push(PathRule {
+            path: s.path_rules[i].path.clone(),
+            access: s.path_rules[i].access,
+        })
+    }
+    let net_rules: Vec<NetRule> = []
+    for i in 0..s.net_rules.len() {
+        net_rules.push(s.net_rules[i])
+    }
+    let ops: Vec<FakeOpKind> = []
+    for i in 0..s.ops.len() {
+        ops.push(s.ops[i])
+    }
+    FakeState {
+        abi: s.abi,
+        next_fd: s.next_fd,
+        fail_abi_code: s.fail_abi_code,
+        fail_create_code: s.fail_create_code,
+        fail_add_path_code: s.fail_add_path_code,
+        fail_add_net_code: s.fail_add_net_code,
+        fail_restrict_code: s.fail_restrict_code,
+        sealed: s.sealed,
+        no_new_privs_set: s.no_new_privs_set,
+        handled_fs: s.handled_fs,
+        handled_net: s.handled_net,
+        open_fds,
+        closed_fds,
+        path_rules,
+        net_rules,
+        ops,
+    }
+}
+
+priv fn drop_fake_state(move s: std.sync.Shared<std.sync.Mutex<FakeState>>) {
+    std.sync.Shared.release_mutex(move s)
+}
+
+// Control service provided alongside Backend.Fake to steer ABI/errors and inspect calls.
+pub service FakeControl {
+    fn reset(abi: i32)
+    fn set_abi(abi: i32)
+    fn set_fail_abi(code: i32)
+    fn set_failures(create_code: i32, add_path_code: i32, add_net_code: i32, restrict_code: i32)
+    fn snapshot() -> FakeState
+}
+
+// Offline, cross-platform fake backend with fresh per-`provide` state.
+pub layer Fake: Backend, FakeControl {
+    let state: std.sync.Shared<std.sync.Mutex<FakeState>> = std.sync.Shared.new_mutex(FakeState.new(6))
+    defer drop_fake_state(move state)
+
+    fn abi_version() -> i32 {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.ops.push(.AbiVersion)
+            if s.fail_abi_code != 0 {
+                return -s.fail_abi_code
+            }
+            s.abi
+        }
+    }
+
+    fn create_ruleset(handled_fs: u64, handled_net: u64) -> i32 {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.ops.push(.CreateRuleset)
+            if s.fail_create_code != 0 {
+                return -s.fail_create_code
+            }
+            let fd = s.next_fd
+            s.next_fd += 1
+            s.handled_fs = handled_fs
+            s.handled_net = handled_net
+            s.open_fds.push(fd)
+            fd
+        }
+    }
+
+    fn add_path_rule(_ruleset_fd: i32, path: str, allowed_access: u64) -> i32 {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.ops.push(.AddPathRule)
+            if s.fail_add_path_code != 0 {
+                return -s.fail_add_path_code
+            }
+            s.path_rules.push(PathRule {
+                path: path.clone(),
+                access: FsAccess.from_bits(allowed_access),
+            })
+            0
+        }
+    }
+
+    fn add_net_port_rule(_ruleset_fd: i32, port: u64, allowed_access: u64) -> i32 {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.ops.push(.AddNetPortRule)
+            if s.fail_add_net_code != 0 {
+                return -s.fail_add_net_code
+            }
+            s.net_rules.push(NetRule {
+                port,
+                access: NetAccess.from_bits(allowed_access),
+            })
+            0
+        }
+    }
+
+    fn restrict_self(_ruleset_fd: i32, set_no_new_privs: bool) -> i32 {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.ops.push(.RestrictSelf)
+            if s.fail_restrict_code != 0 {
+                return -s.fail_restrict_code
+            }
+            s.no_new_privs_set = set_no_new_privs
+            s.sealed = true
+            0
+        }
+    }
+
+    fn close_fd(ruleset_fd: i32) -> i32 {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.ops.push(.CloseFd)
+            let remaining: Vec<i32> = []
+            for i in 0..s.open_fds.len() {
+                if s.open_fds[i] != ruleset_fd {
+                    remaining.push(s.open_fds[i])
+                }
+            }
+            s.open_fds = remaining
+            s.closed_fds.push(ruleset_fd)
+            0
+        }
+    }
+
+    fn reset(abi: i32) {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s = FakeState.new(abi)
+        }
+    }
+
+    fn set_abi(abi: i32) {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.abi = abi
+        }
+    }
+
+    fn set_fail_abi(code: i32) {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.fail_abi_code = code
+        }
+    }
+
+    fn set_failures(create_code: i32, add_path_code: i32, add_net_code: i32, restrict_code: i32) {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            s.fail_create_code = create_code
+            s.fail_add_path_code = add_path_code
+            s.fail_add_net_code = add_net_code
+            s.fail_restrict_code = restrict_code
+        }
+    }
+
+    fn snapshot() -> FakeState {
+        std.sync.Shared.with_mutex(state) { mut s =>
+            clone_fake_state(s)
+        }
+    }
+}
+
+// Query the kernel's supported Landlock ABI version.
+pub fn abi_version() -> u32 needs { Backend } fails { Error } {
+    let raw = Backend.abi_version()
+    if raw < 0 {
+        let code = -raw
+        if code == 38 || code == 95 {
+            fail .Unsupported
+        }
+        fail .OsError { code, op: "abi_version" }
+    }
+    raw.to_u32()
+}
+
+// Fluent builder for a Linux Landlock process ruleset.
+pub struct Ruleset {
+    pub mode: Mode
+    pub set_no_new_privs: bool
+    pub has_handled_fs: bool
+    pub explicit_handled_fs: FsAccess
+    pub has_handled_net: bool
+    pub explicit_handled_net: NetAccess
+    pub path_rules: Vec<PathRule>
+    pub net_rules: Vec<NetRule>
+}
+
+pub fn Ruleset.new() -> Ruleset {
+    Ruleset.best_effort()
+}
+
+pub fn Ruleset.strict() -> Ruleset {
+    Ruleset {
+        mode: .Strict,
+        set_no_new_privs: true,
+        has_handled_fs: false,
+        explicit_handled_fs: FsAccess.none(),
+        has_handled_net: false,
+        explicit_handled_net: NetAccess.none(),
+        path_rules: [],
+        net_rules: [],
+    }
+}
+
+pub fn Ruleset.best_effort() -> Ruleset {
+    Ruleset {
+        mode: .BestEffort,
+        set_no_new_privs: true,
+        has_handled_fs: false,
+        explicit_handled_fs: FsAccess.none(),
+        has_handled_net: false,
+        explicit_handled_net: NetAccess.none(),
+        path_rules: [],
+        net_rules: [],
+    }
+}
+
+pub fn Ruleset.no_new_privs(move r: Ruleset, enabled: bool) -> Ruleset {
+    Ruleset { set_no_new_privs: enabled, ..r }
+}
+
+pub fn Ruleset.handle_fs(move r: Ruleset, access: FsAccess) -> Ruleset {
+    Ruleset { has_handled_fs: true, explicit_handled_fs: access, ..r }
+}
+
+pub fn Ruleset.handle_net(move r: Ruleset, access: NetAccess) -> Ruleset {
+    Ruleset { has_handled_net: true, explicit_handled_net: access, ..r }
+}
+
+pub fn Ruleset.allow_path(move r: Ruleset, path: str, access: FsAccess) -> Ruleset {
+    let rules = r.path_rules
+    rules.push(PathRule { path: path.clone(), access })
+    Ruleset { path_rules: rules, ..r }
+}
+
+pub fn Ruleset.allow_read(move r: Ruleset, path: str) -> Ruleset {
+    r.allow_path(path, FsAccess.read_only())
+}
+
+pub fn Ruleset.allow_rw(move r: Ruleset, path: str) -> Ruleset {
+    r.allow_path(path, FsAccess.read_write())
+}
+
+pub fn Ruleset.allow_tcp_connect(move r: Ruleset, port: u64) -> Ruleset {
+    let rules = r.net_rules
+    rules.push(NetRule { port, access: NetAccess.connect_tcp() })
+    Ruleset { net_rules: rules, ..r }
+}
+
+pub fn Ruleset.allow_tcp_bind(move r: Ruleset, port: u64) -> Ruleset {
+    let rules = r.net_rules
+    rules.push(NetRule { port, access: NetAccess.bind_tcp() })
+    Ruleset { net_rules: rules, ..r }
+}
+
+priv fn validate_path(path: str) -> () fails { Error } {
+    if path.is_empty() {
+        fail .InvalidPath
+    }
+    let len = path.len()
+    for i in 0..len {
+        if path.byte(i) == 0 {
+            fail .InvalidPath
+        }
+    }
+}
+
+priv fn validate_port(port: u64, access: NetAccess) -> () fails { Error } {
+    if port > 65535 {
+        fail .InvalidPort
+    }
+    if port == 0 && access.contains(NetAccess.connect_tcp()) {
+        fail .InvalidPort
+    }
+}
+
+// Create, populate, and irreversibly enforce this ruleset on the calling thread.
+pub fn Ruleset.seal(r: Ruleset) -> SealReport needs { Backend } fails { Error } {
+    let has_fs = r.has_handled_fs || !r.path_rules.is_empty()
+    let has_net = r.has_handled_net || !r.net_rules.is_empty()
+    if !has_fs && !has_net {
+        fail .EmptyRuleset
+    }
+
+    for i in 0..r.path_rules.len() {
+        validate_path(r.path_rules[i].path)?
+    }
+    for i in 0..r.net_rules.len() {
+        validate_port(r.net_rules[i].port, r.net_rules[i].access)?
+    }
+
+    let abi: u32 = try { abi_version()? } catch {
+        Error.Unsupported => match r.mode {
+            .Strict => fail .Unsupported
+            .BestEffort => return SealReport {
+                applied: false,
+                abi: 0,
+                fs_rules: 0,
+                net_rules: 0,
+                handled_fs: 0,
+                handled_net: 0,
+                no_new_privs: false,
+            }
+        }
+        Error.OsError { code, op } => fail .OsError { code, op }
+        _ => fail .Unsupported
+    }
+
+    if abi == 0 {
+        match r.mode {
+            .Strict => fail .Unsupported
+            .BestEffort => return SealReport {
+                applied: false,
+                abi: 0,
+                fs_rules: 0,
+                net_rules: 0,
+                handled_fs: 0,
+                handled_net: 0,
+                no_new_privs: false,
+            }
+        }
+    }
+
+    let supported_fs = FsAccess.all_for_abi(abi)
+    let supported_net = NetAccess.all_for_abi(abi)
+
+    let desired_fs: FsAccess = if r.has_handled_fs {
+        r.explicit_handled_fs
+    } else if !r.path_rules.is_empty() {
+        supported_fs
+    } else {
+        FsAccess.none()
+    }
+
+    let desired_net: NetAccess = if r.has_handled_net {
+        r.explicit_handled_net
+    } else if !r.net_rules.is_empty() {
+        NetAccess.all()
+    } else {
+        NetAccess.none()
+    }
+
+    let handled_fs = match r.mode {
+        .Strict => {
+            if (desired_fs.bits & (supported_fs.bits ^ std.u64.MAX)) != 0 {
+                fail .Unsupported
+            }
+            desired_fs
+        }
+        .BestEffort => desired_fs.intersect(supported_fs)
+    }
+
+    let handled_net = match r.mode {
+        .Strict => {
+            if (desired_net.bits & (supported_net.bits ^ std.u64.MAX)) != 0 {
+                fail .Unsupported
+            }
+            desired_net
+        }
+        .BestEffort => desired_net.intersect(supported_net)
+    }
+
+    if handled_fs.is_empty() && handled_net.is_empty() {
+        match r.mode {
+            .Strict => fail .Unsupported
+            .BestEffort => return SealReport {
+                applied: false,
+                abi,
+                fs_rules: 0,
+                net_rules: 0,
+                handled_fs: 0,
+                handled_net: 0,
+                no_new_privs: false,
+            }
+        }
+    }
+
+    let fd = Backend.create_ruleset(handled_fs.bits, handled_net.bits)
+    if fd < 0 {
+        fail .OsError { code: -fd, op: "create_ruleset" }
+    }
+    defer {
+        let _ = Backend.close_fd(fd)
+    }
+
+    let fs_added: u64 = 0
+    for i in 0..r.path_rules.len() {
+        let rule = r.path_rules[i]
+        let eff: FsAccess = match r.mode {
+            .Strict => {
+                if (rule.access.bits & (handled_fs.bits ^ std.u64.MAX)) != 0 {
+                    fail .Unsupported
+                }
+                rule.access
+            }
+            .BestEffort => rule.access.intersect(handled_fs)
+        }
+        if !eff.is_empty() {
+            let rc = Backend.add_path_rule(fd, rule.path, eff.bits)
+            if rc < 0 {
+                fail .OsError { code: -rc, op: "add_path_rule" }
+            }
+            fs_added += 1
+        }
+    }
+
+    let net_added: u64 = 0
+    for i in 0..r.net_rules.len() {
+        let rule = r.net_rules[i]
+        let eff: NetAccess = match r.mode {
+            .Strict => {
+                if (rule.access.bits & (handled_net.bits ^ std.u64.MAX)) != 0 {
+                    fail .Unsupported
+                }
+                rule.access
+            }
+            .BestEffort => rule.access.intersect(handled_net)
+        }
+        if !eff.is_empty() {
+            let rc = Backend.add_net_port_rule(fd, rule.port, eff.bits)
+            if rc < 0 {
+                fail .OsError { code: -rc, op: "add_net_port_rule" }
+            }
+            net_added += 1
+        }
+    }
+
+    let rc = Backend.restrict_self(fd, r.set_no_new_privs)
+    if rc < 0 {
+        fail .OsError { code: -rc, op: "restrict_self" }
+    }
+
+    SealReport {
+        applied: true,
+        abi,
+        fs_rules: fs_added,
+        net_rules: net_added,
+        handled_fs: handled_fs.bits,
+        handled_net: handled_net.bits,
+        no_new_privs: r.set_no_new_privs,
+    }
+}
