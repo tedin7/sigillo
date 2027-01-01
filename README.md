@@ -13,6 +13,15 @@
   <a href="llms.txt">llms.txt</a>
 </p>
 
+<p align="center">
+  <a href="https://tedin7.github.io/sigillo/">
+    <picture>
+      <source srcset="site/demo.webp" type="image/webp">
+      <img src="site/headline.png" width="800" alt="sigillo live demo preview">
+    </picture>
+  </a>
+</p>
+
 Safe, idiomatic Blood bindings for Linux Landlock LSM (ABI v1–v6), enabling zero-privilege filesystem and TCP port self-sandboxing with an injectable Fake backend.
 
 ## Install
