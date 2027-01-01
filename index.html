@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>sigillo — Safe Linux Landlock LSM Bindings for Blood</title>
+  <meta name="description" content="Safe, idiomatic Blood bindings for Linux Landlock LSM (ABI v1–v6). Zero host caps, zero std.Unsafe, fstat single-file safety, and injectable sigillo.Fake backend.">
+  <link rel="canonical" href="https://tedin7.github.io/sigillo/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="sigillo — Linux Landlock Kernel Seal in Blood">
+  <meta property="og:description" content="Self-sandbox filesystem paths and TCP ports with zero privileges. ABI v1–v6, defer FD cleanup, and cross-platform Fake backend.">
+  <meta property="og:url" content="https://tedin7.github.io/sigillo/">
+  <meta property="og:image" content="https://tedin7.github.io/sigillo/site/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="sigillo — Landlock LSM Policy Matrix">
+  <meta name="twitter:description" content="Interactive Landlock dry-run policy builder for ABI v1–v6.">
+  <meta name="twitter:image" content="https://tedin7.github.io/sigillo/site/share.png">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23101214'/%3E%3Crect x='14' y='14' width='16' height='16' rx='3' fill='%230d2f25' stroke='%2310b981' stroke-width='2.5'/%3E%3Crect x='34' y='14' width='16' height='16' rx='3' fill='%2335141c' stroke='%23f43f5e' stroke-width='2.5'/%3E%3Crect x='14' y='34' width='16' height='16' rx='3' fill='%2335141c' stroke='%23f43f5e' stroke-width='2.5'/%3E%3Crect x='34' y='34' width='16' height='16' rx='3' fill='%230d2f25' stroke='%2310b981' stroke-width='2.5'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #101214;
+      --surf: #171a1e;
+      --surf2: #1f2329;
+      --bdr: #2a3038;
+      --jade: #10b981;
+      --jade-txt: #6ee7b7;
+      --jade-dim: #0d2e24;
+      --rose: #f43f5e;
+      --rose-txt: #fda4af;
+      --rose-dim: #33141b;
+      --txt: #e4e7ec;
+      --mut: #9ca4b0;
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--txt); font-family: var(--sans); font-size: 15.5px; line-height: 1.55; overflow-x: hidden; }
+    a { color: var(--jade-txt); text-decoration: none; border-bottom: 1px solid #065f46; }
+    a:hover { color: var(--txt); border-bottom-color: var(--jade); }
+    code, pre { font-family: var(--mono); }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 28px 20px 68px; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-family: var(--mono); font-size: 12.5px; color: var(--mut); padding-bottom: 20px; border-bottom: 1px solid var(--bdr); margin-bottom: 34px; }
+    .hero { display: grid; grid-template-columns: 1fr 1.05fr; gap: 32px; align-items: center; margin-bottom: 36px; }
+    .kicker { font-family: var(--mono); font-size: 12px; color: var(--jade-txt); letter-spacing: .06em; }
+    h1 { font-family: var(--mono); font-size: clamp(2.4rem, 5vw, 3.6rem); margin: 10px 0 12px; line-height: 1.05; letter-spacing: -0.03em; }
+    .lead { color: var(--mut); margin: 0 0 20px; max-width: 50ch; }
+    .cmd { display: flex; gap: 8px; align-items: stretch; background: var(--surf); border: 1px solid var(--bdr); border-radius: 5px; padding: 6px; margin-bottom: 12px; }
+    .cmd code { flex: 1; padding: 10px 8px; font-size: 12.6px; color: var(--jade-txt); overflow-x: auto; white-space: nowrap; }
+    .btn { min-height: 44px; padding: 0 15px; background: var(--jade); color: var(--bg); border: 1px solid var(--jade); border-radius: 4px; font-family: var(--mono); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .btn:hover { background: var(--jade-txt); }
+    .btn-ghost { background: var(--surf2); color: var(--txt); border-color: var(--bdr); }
+    .btn-ghost:hover { border-color: var(--jade); color: var(--jade-txt); }
+    .btn-rose { background: var(--rose-dim); color: var(--rose-txt); border-color: var(--rose); }
+    .vid-box { background: var(--surf); border: 1px solid var(--bdr); border-radius: 6px; overflow: hidden; }
+    .vid-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--bdr); font-family: var(--mono); font-size: 12px; color: var(--mut); }
+    video { display: block; width: 100%; height: auto; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 38px; }
+    .stat { border: 1px solid var(--bdr); background: var(--surf); padding: 12px 14px; border-radius: 5px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .stat strong { display: block; font-size: 17px; color: var(--txt); }
+    .stat span { font-size: 12px; color: var(--mut); }
+    section { margin-top: 42px; }
+    h2 { font-family: var(--mono); font-size: 1.25rem; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--bdr); }
+    .matrix-box { background: var(--surf); border: 1px solid var(--bdr); border-radius: 6px; padding: 18px; }
+    .row-controls { display: grid; grid-template-columns: 1fr 120px auto; gap: 10px; margin-bottom: 14px; align-items: end; }
+    .probe-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 14px; align-items: end; }
+    label { display: block; font-family: var(--mono); font-size: 12px; color: var(--mut); margin-bottom: 4px; }
+    input[type="text"], input[type="number"], select { width: 100%; min-height: 44px; background: var(--bg); color: var(--txt); border: 1px solid var(--bdr); border-radius: 4px; padding: 8px 10px; font-family: var(--mono); font-size: 13.5px; }
+    .rules-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-family: var(--mono); font-size: 13px; }
+    .rules-table th, .rules-table td { padding: 10px 12px; border-bottom: 1px solid var(--bdr); text-align: left; }
+    .rules-table th { color: var(--mut); font-size: 11.5px; text-transform: uppercase; background: var(--surf2); }
+    .pill-allow { display: inline-block; padding: 2px 8px; border-radius: 3px; background: var(--jade-dim); border: 1px solid var(--jade); color: var(--jade-txt); font-weight: 700; font-size: 12px; }
+    .pill-deny { display: inline-block; padding: 2px 8px; border-radius: 3px; background: var(--rose-dim); border: 1px solid var(--rose); color: var(--rose-txt); font-weight: 700; font-size: 12px; }
+    pre.gen { background: var(--bg); border: 1px solid var(--bdr); border-left: 3px solid var(--jade); padding: 12px 14px; border-radius: 4px; font-size: 12.6px; color: var(--jade-txt); overflow-x: auto; margin: 12px 0 0; }
+    table.api { width: 100%; border-collapse: collapse; background: var(--surf); border: 1px solid var(--bdr); }
+    table.api th, table.api td { padding: 12px 14px; border-bottom: 1px solid var(--bdr); text-align: left; vertical-align: top; }
+    table.api th { background: var(--surf2); font-family: var(--mono); font-size: 12px; color: var(--mut); text-transform: uppercase; }
+    table.api td code { color: var(--jade-txt); font-size: 12.8px; }
+    .issues { display: grid; gap: 10px; }
+    .issue { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: var(--surf); border: 1px solid var(--bdr); padding: 12px 14px; border-radius: 5px; }
+    footer { margin-top: 52px; padding-top: 18px; border-top: 1px solid var(--bdr); font-family: var(--mono); font-size: 12.5px; color: var(--mut); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+    @media (max-width: 820px) {
+      .hero { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .row-controls, .probe-row { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 440px) {
+      .stats { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="topbar">
+      <span><strong>sigillo</strong> v0.1.0 &middot; Linux Landlock LSM (ABI v1–v6)</span>
+      <nav style="display:flex;gap:16px;flex-wrap:wrap;">
+        <a href="https://github.com/tedin7/sigillo">GitHub</a>
+        <a href="https://github.com/tedin7/sigillo/blob/main/docs/ROADMAP.md">Roadmap</a>
+        <a href="https://github.com/tedin7/sigillo/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/tedin7/sigillo/blob/main/llms.txt">llms.txt</a>
+      </nav>
+    </div>
+
+    <header class="hero">
+      <div>
+        <div class="kicker">KERNEL SELF-SANDBOX &middot; ZERO PRIVILEGES</div>
+        <h1>sigillo</h1>
+        <p class="lead">Safe, idiomatic Blood bindings for Linux <strong>Landlock LSM</strong> (ABI v1–v6). Restrict filesystem paths and TCP ports in-process with zero host capabilities, zero <code>std.Unsafe</code>, and an injectable <code>sigillo.Fake</code> backend.</p>
+        <div class="cmd">
+          <code id="installCmd">blood pkg add github:tedin7/sigillo@v0.1.0 --name sigillo --allow-ffi</code>
+          <button class="btn" type="button" data-copy="installCmd">COPY</button>
+        </div>
+      </div>
+
+      <div class="vid-box">
+        <div class="vid-bar">
+          <span>demo.mp4 &middot; Ruleset &rarr; seal() &rarr; EACCES</span>
+          <button class="btn btn-ghost" id="vidToggle" type="button" style="min-height:32px;padding:0 10px;font-size:11.5px;">PAUSE</button>
+        </div>
+        <video id="demoVid" autoplay loop muted playsinline preload="metadata" poster="site/share.png" width="800" height="450">
+          <source src="site/demo.mp4" type="video/mp4">
+        </video>
+      </div>
+    </header>
+
+    <div class="stats">
+      <div class="stat"><strong>caps: []</strong><span>Zero host capabilities</span></div>
+      <div class="stat"><strong>ABI v1–v6</strong><span>Auto-clamps masks</span></div>
+      <div class="stat"><strong>fstat guard</strong><span>Single-file allow_read</span></div>
+      <div class="stat"><strong>defer close</strong><span>No ruleset FD leaks</span></div>
+    </div>
+
+    <section>
+      <h2>Landlock Policy Dry-Run Rule Builder</h2>
+      <div class="matrix-box">
+        <div class="row-controls">
+          <div>
+            <label for="abiSel">Kernel Landlock ABI version</label>
+            <select id="abiSel">
+              <option value="1">ABI v1 (basic FS)</option>
+              <option value="2">ABI v2 (+ REFER)</option>
+              <option value="3">ABI v3 (+ TRUNCATE)</option>
+              <option value="4">ABI v4 (+ TCP bind/connect)</option>
+              <option value="5" selected>ABI v5 (+ IOCTL_DEV)</option>
+              <option value="6">ABI v6 (current)</option>
+            </select>
+          </div>
+          <div>
+            <label for="ruleType">Rule type</label>
+            <select id="ruleType">
+              <option value="ro">allow_read</option>
+              <option value="rw">allow_rw</option>
+              <option value="tcp">tcp_connect</option>
+              <option value="bind">tcp_bind</option>
+            </select>
+          </div>
+          <div>
+            <button class="btn" id="addRuleBtn" type="button">+ ADD RULE</button>
+          </div>
+        </div>
+        <div>
+          <label for="ruleVal">Path or TCP port</label>
+          <input id="ruleVal" type="text" value="/var/lib/app">
+        </div>
+
+        <table class="rules-table">
+          <thead><tr><th>Kind</th><th>Target</th><th>Kernel status</th><th></th></tr></thead>
+          <tbody id="rulesBody"></tbody>
+        </table>
+
+        <div class="probe-row">
+          <div>
+            <label for="probeIn">Dry-run probe (path like <code>/etc/hosts</code> or port like <code>tcp:443</code>)</label>
+            <input id="probeIn" type="text" value="/root/.ssh/id_ed25519">
+          </div>
+          <div id="probeVerdict" aria-live="polite" style="min-height:44px;display:flex;align-items:center;"></div>
+        </div>
+
+        <pre class="gen" id="codeOut"></pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>You Need &nbsp;|&nbsp; You Write</h2>
+      <table class="api">
+        <thead><tr><th>You need</th><th>You write</th></tr></thead>
+        <tbody>
+          <tr><td>Query running kernel Landlock ABI</td><td><code>sigillo.abi_version()</code></td></tr>
+          <tr><td>Strict self-seal with FS + TCP rules</td><td><code>sigillo.Ruleset.strict().allow_read("/etc").allow_tcp_connect(443).seal()?</code></td></tr>
+          <tr><td>Best-effort clamping on older kernels</td><td><code>sigillo.Ruleset.best_effort().allow_rw("/tmp/work").seal()?</code></td></tr>
+          <tr><td>Unit test policies on any OS</td><td><code>provide { sigillo.Fake } { sigillo.FakeControl.set_abi(3); ... }</code></td></tr>
+          <tr><td>Combine with mount isolation</td><td>Call <code>capsula.apply_mounts()</code> + <code>drop_privileges()</code>, then <code>sigillo.seal()</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Install Agent Skill</h2>
+      <div class="cmd">
+        <code id="skillCmd">npx skills add tedin7/sigillo</code>
+        <button class="btn" type="button" data-copy="skillCmd">COPY</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Send Your Agent</h2>
+      <div class="issues" id="issuesList"></div>
+    </section>
+
+    <footer>
+      <span>sigillo &middot; <code>c/sigillo_shim.c</code> (~150 lines C11) &middot; zero <code>std.Unsafe</code></span>
+      <span>MIT License &middot; <a href="https://github.com/tedin7/sigillo">github.com/tedin7/sigillo</a></span>
+    </footer>
+  </main>
+
+  <script>
+    const FALLBACK_ISSUES = [
+      { number: 3, title: "Test invalid path, NUL-byte path, and port-range boundary errors in sigillo_tests.blood", html_url: "https://github.com/tedin7/sigillo/issues/3" },
+      { number: 2, title: "Add dry-run policy summary formatter for Ruleset logging before seal()", html_url: "https://github.com/tedin7/sigillo/issues/2" },
+      { number: 1, title: "Expose Landlock ABI v6 scope flags (abstract UNIX socket and signal scoping)", html_url: "https://github.com/tedin7/sigillo/issues/1" }
+    ];
+    function copyText(text, btn) {
+      navigator.clipboard.writeText(text).then(() => {
+        const old = btn.textContent; btn.textContent = "COPIED";
+        setTimeout(() => { btn.textContent = old; }, 1200);
+      }).catch(() => {});
+    }
+    document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", () => {
+      const el = document.getElementById(b.getAttribute("data-copy"));
+      if (el) copyText(el.textContent.trim(), b);
+    }));
+    const vid = document.getElementById("demoVid");
+    const vidBtn = document.getElementById("vidToggle");
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      vid.pause(); vidBtn.textContent = "PLAY";
+    }
+    vidBtn.addEventListener("click", () => {
+      if (vid.paused) { vid.play(); vidBtn.textContent = "PAUSE"; }
+      else { vid.pause(); vidBtn.textContent = "PLAY"; }
+    });
+
+    const rules = [
+      { kind: "ro", val: "/etc" },
+      { kind: "rw", val: "/tmp/work" },
+      { kind: "tcp", val: "443" }
+    ];
+    function renderMatrix() {
+      const abi = +document.getElementById("abiSel").value;
+      const body = document.getElementById("rulesBody");
+      body.innerHTML = "";
+      rules.forEach((r, idx) => {
+        const isNet = r.kind === "tcp" || r.kind === "bind";
+        const clamped = isNet && abi < 4;
+        const tr = document.createElement("tr");
+        const status = clamped
+          ? `<span class="pill-deny">CLAMPED (needs ABI >= 4)</span>`
+          : `<span class="pill-allow">✓ ${r.kind.toUpperCase()}</span>`;
+        tr.innerHTML = `<td>${isNet ? "NET" : "FS"}</td><td><code>${r.val.replace(/</g,"&lt;")}</code></td><td>${status}</td><td style="text-align:right;"></td>`;
+        const del = document.createElement("button");
+        del.type = "button"; del.className = "btn btn-rose"; del.style.minHeight = "34px"; del.style.padding = "0 10px";
+        del.textContent = "×";
+        del.addEventListener("click", () => { rules.splice(idx, 1); renderMatrix(); });
+        tr.lastChild.appendChild(del);
+        body.appendChild(tr);
+      });
+
+      const lines = ["let report = sigillo.Ruleset.best_effort()"];
+      rules.forEach(r => {
+        if (r.kind === "ro") lines.push(`    .allow_read("${r.val}")`);
+        if (r.kind === "rw") lines.push(`    .allow_rw("${r.val}")`);
+        if (r.kind === "tcp") lines.push(`    .allow_tcp_connect(${r.val})`);
+        if (r.kind === "bind") lines.push(`    .allow_tcp_bind(${r.val})`);
+      });
+      lines.push("    .seal()?");
+      document.getElementById("codeOut").textContent = lines.join("\n");
+      runProbe();
+    }
+    function runProbe() {
+      const abi = +document.getElementById("abiSel").value;
+      const p = document.getElementById("probeIn").value.trim();
+      const el = document.getElementById("probeVerdict");
+      if (p.startsWith("tcp:")) {
+        const port = p.slice(4);
+        if (abi < 4) { el.innerHTML = `<span class="pill-allow">✓ UNRESTRICTED (ABI ${abi} &lt; 4)</span>`; return; }
+        const ok = rules.some(r => (r.kind === "tcp" || r.kind === "bind") && r.val === port);
+        el.innerHTML = ok ? `<span class="pill-allow">✓ ALLOWED (port ${port})</span>` : `<span class="pill-deny">× EACCES (port ${port})</span>`;
+        return;
+      }
+      const match = rules.find(r => (r.kind === "ro" || r.kind === "rw") && (p === r.val || p.startsWith(r.val.replace(/\/$/, "") + "/")));
+      el.innerHTML = match
+        ? `<span class="pill-allow">✓ ALLOWED (${match.kind.toUpperCase()} via ${match.val})</span>`
+        : `<span class="pill-deny">× EACCES (no matching rule)</span>`;
+    }
+    document.getElementById("addRuleBtn").addEventListener("click", () => {
+      const kind = document.getElementById("ruleType").value;
+      const val = document.getElementById("ruleVal").value.trim();
+      if (!val) return;
+      rules.push({ kind, val });
+      renderMatrix();
+    });
+    document.getElementById("abiSel").addEventListener("change", renderMatrix);
+    document.getElementById("probeIn").addEventListener("input", runProbe);
+    renderMatrix();
+
+    function renderIssues(list) {
+      const box = document.getElementById("issuesList");
+      box.innerHTML = "";
+      list.slice(0, 6).forEach(it => {
+        const prompt = `Clone https://github.com/tedin7/sigillo, read JOIN.md and CONTRIBUTING.md, then solve issue #${it.number} ("${it.title}"). Run blood check --all-errors and BLOOD_NO_VERDICT_CACHE=1 blood test before proposing a PR.`;
+        const row = document.createElement("div");
+        row.className = "issue";
+        row.innerHTML = `<div><strong><a href="${it.html_url}">#${it.number} ${it.title.replace(/</g,"&lt;")}</a></strong><div style="font-family:var(--mono);font-size:12px;color:var(--mut);">open issue &middot; tedin7/sigillo</div></div>`;
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "btn btn-ghost"; b.textContent = "COPY PROMPT";
+        b.addEventListener("click", () => copyText(prompt, b));
+        row.appendChild(b);
+        box.appendChild(row);
+      });
+    }
+    renderIssues(FALLBACK_ISSUES);
+    fetch("https://api.github.com/repos/tedin7/sigillo/issues?state=open&per_page=10")
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (Array.isArray(d) && d.length) renderIssues(d.filter(x => !x.pull_request)); })
+      .catch(() => {});
+  </script>
+</body>
+</html>

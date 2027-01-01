@@ -1,12 +1,51 @@
-# sigillo
+<p align="center">
+  <a href="https://tedin7.github.io/sigillo/">
+    <img src="site/headline.png" alt="sigillo — Safe, idiomatic Blood bindings for Linux Landlock LSM (ABI v1–v6), enabling zero-privilege filesystem and TCP port self-sandboxing with an injectable Fake backend." width="838">
+  </a>
+</p>
 
-[![BloodPkg](https://bloodpkg.org/badge/tedin7/sigillo.svg)](https://bloodpkg.org/pkg/tedin7/sigillo/)
+<p align="center">
+  <a href="https://tedin7.github.io/sigillo/"><strong>Live Site &amp; Interactive Demo</strong></a> &middot;
+  <a href="https://github.com/tedin7/sigillo/actions/workflows/ci.yml">CI</a> &middot;
+  <a href="docs/ROADMAP.md">Roadmap</a> &middot;
+  <a href="CONTRIBUTING.md">Contributing</a> &middot;
+  <a href="SECURITY.md">Security</a> &middot;
+  <a href="llms.txt">llms.txt</a>
+</p>
 
-[![CI](https://github.com/tedin7/sigillo/actions/workflows/ci.yml/badge.svg)](https://github.com/tedin7/sigillo/actions/workflows/ci.yml) &nbsp; [Roadmap](docs/ROADMAP.md) · [Join with an agent](JOIN.md) · [Contributing](CONTRIBUTING.md) · [llms.txt](llms.txt)
+Safe, idiomatic Blood bindings for Linux Landlock LSM (ABI v1–v6), enabling zero-privilege filesystem and TCP port self-sandboxing with an injectable Fake backend.
 
-Safe, idiomatic [Blood](https://github.com/anomalyco/blood) bindings for the Linux **Landlock LSM** (ABI v1–v6), letting a process restrict its own filesystem and TCP port access with zero privileges and no `std.Unsafe` in Blood code.
+## Install
 
-Independent project, not part of Blood.
+```sh
+blood pkg add github:tedin7/sigillo@v0.1.0 --name sigillo --allow-ffi
+```
+
+## You Need | You Write
+
+| You need | You write |
+| --- | --- |
+| Query kernel Landlock ABI version | `sigillo.abi_version()` |
+| Strict FS + TCP self-seal | `sigillo.Ruleset.strict().allow_read("/etc").allow_tcp_connect(443).seal()?` |
+| Best-effort clamp on older kernels | `sigillo.Ruleset.best_effort().allow_rw("/tmp/work").seal()?` |
+| Unit test policies cross-platform | `provide { sigillo.Fake } { sigillo.FakeControl.set_abi(3); ... }` |
+| Single-file allow_read (no EINVAL) | `sigillo.Ruleset.strict().allow_read("/etc/hosts").seal()?` |
+
+## Agent Skill
+
+```sh
+npx skills add tedin7/sigillo
+```
+
+## Help Build It
+
+Pick a scoped task from [open issues](https://github.com/tedin7/sigillo/issues) or paste into your coding agent:
+
+```text
+Clone https://github.com/tedin7/sigillo, read AGENTS.md and JOIN.md, pick an open issue, and run blood check --all-errors and BLOOD_NO_VERDICT_CACHE=1 blood test before opening a PR.
+```
+
+---
 
 ## Capabilities and Safety Guarantees
 
