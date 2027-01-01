@@ -2,6 +2,8 @@
 
 [![BloodPkg](https://bloodpkg.org/badge/tedin7/sigillo.svg)](https://bloodpkg.org/pkg/tedin7/sigillo/)
 
+[![CI](https://github.com/tedin7/sigillo/actions/workflows/ci.yml/badge.svg)](https://github.com/tedin7/sigillo/actions/workflows/ci.yml) &nbsp; [Roadmap](docs/ROADMAP.md) · [Join with an agent](JOIN.md) · [Contributing](CONTRIBUTING.md) · [llms.txt](llms.txt)
+
 Safe, idiomatic [Blood](https://github.com/anomalyco/blood) bindings for the Linux **Landlock LSM** (ABI v1–v6), letting a process restrict its own filesystem and TCP port access with zero privileges and no `std.Unsafe` in Blood code.
 
 Independent project, not part of Blood.

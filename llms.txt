@@ -1,0 +1,38 @@
+# sigillo
+
+> Safe, idiomatic Blood bindings for Linux Landlock LSM (ABI v1–v6) with injectable Fake backend and zero std.Unsafe in Blood code.
+
+## Install
+
+- `blood pkg add github:tedin7/sigillo@v0.1.0 --name sigillo --allow-ffi`
+- Repository: https://github.com/tedin7/sigillo
+- Package name: `sigillo`
+- Capabilities: caps: [] (test_caps: [.Fs, .Env]; isolated C11 shim under ffi.linux; zero std.Unsafe)
+- Toolchain verified: Blood 0.0.28
+
+## What It Does
+
+- Zero `std.Unsafe` in Blood code; ruleset FDs always closed via `defer`.
+- Single-file safety via `fstat`-based masking so `allow_read("/etc/hosts")` works cleanly instead of returning `EINVAL`.
+- Supports Landlock filesystem rules (ABI v1–v5 incl. `REFER`, `TRUNCATE`, `IOCTL_DEV`) and TCP port rules (ABI v4+).
+- Live forked-child Linux kernel enforcement tests run cleanly on Ubuntu Linux runners.
+
+## Key API
+
+- `sigillo.Ruleset.strict()` / `best_effort()` — fluent policy builder (`allow_read`, `allow_rw`, `allow_path`, `allow_tcp_connect`, `allow_tcp_bind`, `seal`).
+- `sigillo.FsAccess` / `NetAccess` — ABI-aware bitmask helpers (`all_for_abi`, `read_only`, `read_write`, `intersect`).
+- `sigillo.abi_version()` — queries running kernel Landlock ABI.
+- `sigillo.Fake` / `FakeControl` — deterministic cross-platform mock backend.
+
+## Verification
+
+- `blood check --all-errors`, `blood lint`, `BLOOD_NO_VERDICT_CACHE=1 blood test`
+
+## Docs & Onboarding
+
+- [README](README.md): Overview, examples, and limits
+- [JOIN.md](JOIN.md): One-line coding-agent prompt and contributor quickstart
+- [docs/ROADMAP.md](docs/ROADMAP.md): Current capabilities and planned expansion
+- [CONTRIBUTING.md](CONTRIBUTING.md): Project layout, local checks, and PR checklist
+- [Issues](https://github.com/tedin7/sigillo/issues): Scoped `good first issue` and `help wanted` tasks
+- [Discussions](https://github.com/tedin7/sigillo/discussions): Design ideas and questions
